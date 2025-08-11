@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Music Player - Equal Spaced Centered Controls</title>
+<style>
+  body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: linear-gradient(135deg, #141e30, #243b55);
+    color: #eee;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    margin: 0;
+    padding: 20px;
+  }
+  .player {
+    background: #1e2733;
+    border-radius: 20px;
+    width: 360px;
+    padding: 25px 25px 40px;
+    box-shadow: 0 15px 40px rgba(0,0,0,0.6);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .album-art {
+    width: 250px;
+    height: 250px;
+    background: url('https://cdn-icons-png.flaticon.com/512/727/727218.png') no-repeat center center/contain;
+    border-radius: 15px;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.8);
+    margin-bottom: 20px;
+  }
+  .song-info {
+    text-align: center;
+    margin-bottom: 20px;
+  }
+  .song-title {
+    font-size: 22px;
+    font-weight: 700;
+    margin-bottom: 6px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 320px;
+  }
+  .song-artist {
+    font-size: 14px;
+    color: #9bb0c9;
+  }
+  audio {
+    display: none;
+  }
+  .controls {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin-bottom: 8px;
+    width: 100%;
+    max-width: 360px;
+    gap: 35px; /* equal spacing between buttons */
+  }
+  .controls button {
+    background: transparent;
+    border: none;
+    color: #eee;
+    cursor: pointer;
+    user-select: none;
+    transition: color 0.3s ease;
+  }
+  #prev, #next {
+    font-size: 26px;
+    padding: 6px 10px;
+  }
+  #play {
+    font-size: 32px;
+    padding: 6px 14px;
+  }
+  .controls button:hover {
+    color: #12a340;
+  }
+  #modeBtn {
+    font-size: 24px;
+    color: #1db954;
+    padding: 6px 10px;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    user-select: none;
+    transition: color 0.3s ease;
+    margin-top: 6px;
+    align-self: center;
+  }
+  #modeBtn:hover {
+    color: #12a340;
+  }
+  .progress-container {
+    background: #3a4756;
+    height: 7px;
+    border-radius: 4px;
+    cursor: pointer;
+    width: 100%;
+    margin-bottom: 15px;
+    position: relative;
+  }
+  .progress {
+    background: #1db954;
+    height: 7px;
+    width: 0%;
+    border-radius: 4px;
+  }
+  .time {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    margin-bottom: 20px;
+    font-family: monospace;
+    color: #9bb0c9;
+    width: 100%;
+  }
+  .file-input-container {
+    text-align: center;
+    margin-bottom: 20px;
+    width: 100%;
+  }
+  input[type="file"] {
+    color: #eee;
+    width: 100%;
+  }
+  .playlist {
+    list-style: none;
+    padding: 0;
+    max-height: 150px;
+    overflow-y: auto;
+    border-top: 1px solid #3a4756;
+    width: 100%;
+  }
+  .playlist li {
+    padding: 10px;
+    border-bottom: 1px solid #3a4756;
+    cursor: pointer;
+    transition: background 0.3s ease;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .playlist li:hover {
+    background: #28333e;
+  }
+  .playlist .active {
+    background: #1db954;
+    color: #111;
+    font-weight: 700;
+  }
+</style>
+</head>
+<body>
+  <div class="player">
+    <div class="album-art" id="album-art"></div>
+    <div class="song-info">
+      <div class="song-title" id="song-title">No songs loaded</div>
+      <div class="song-artist" id="song-artist">Please load your music files or folder</div>
+    </div>
+
+    <div class="file-input-container">
+      <input type="file" id="file-input" accept="audio/*" multiple webkitdirectory />
+    </div>
+
+    <audio id="audio"></audio>
+
+    <div class="controls">
+      <button id="prev" title="Previous" disabled>&#9664;&#9664;</button>
+      <button id="play" title="Play/Pause" disabled>&#9654;</button>
+      <button id="next" title="Next" disabled>&#9654;&#9654;</button>
+    </div>
+    
+    <button id="modeBtn" title="Mode: Loop All" disabled>&#128257;</button>
+
+    <div class="progress-container" id="progress-container">
+      <div class="progress" id="progress"></div>
+    </div>
+
+    <div class="time">
+      <span id="current-time">00:00</span>
+      <span id="duration">00:00</span>
+    </div>
+
+    <ul class="playlist" id="playlist"></ul>
+  </div>
+
+<script>
+  let songs = [];
+
+  const audio = document.getElementById('audio');
+  const playBtn = document.getElementById('play');
+  const prevBtn = document.getElementById('prev');
+  const nextBtn = document.getElementById('next');
+  const modeBtn = document.getElementById('modeBtn');
+  const title = document.getElementById('song-title');
+  const artist = document.getElementById('song-artist');
+  const albumArt = document.getElementById('album-art');
+  const progressContainer = document.getElementById('progress-container');
+  const progress = document.getElementById('progress');
+  const currentTimeEl = document.getElementById('current-time');
+  const durationEl = document.getElementById('duration');
+  const playlistEl = document.getElementById('playlist');
+  const fileInput = document.getElementById('file-input');
+
+  let currentIndex = 0;
+  let isPlaying = false;
+
+  // Mode states: 0 = Loop All, 1 = Shuffle, 2 = Single Song Loop
+  let mode = 0;
+
+  function updateModeButton() {
+    switch(mode) {
+      case 0:
+        modeBtn.title = "Mode: Loop All";
+        modeBtn.innerHTML = "&#128257;"; // loop icon
+        modeBtn.style.color = "#1db954";
+        break;
+      case 1:
+        modeBtn.title = "Mode: Shuffle";
+        modeBtn.innerHTML = "&#128256;"; // shuffle icon
+        modeBtn.style.color = "#1db954";
+        break;
+      case 2:
+        modeBtn.title = "Mode: Single Song Loop";
+        modeBtn.innerHTML = "&#128259;"; // single loop icon
+        modeBtn.style.color = "#1db954";
+        break;
+    }
+  }
+
+  function loadPlaylist() {
+    playlistEl.innerHTML = '';
+    songs.forEach((song, index) => {
+      const li = document.createElement('li');
+      li.textContent = song.name;
+      li.dataset.index = index;
+      li.addEventListener('click', () => {
+        loadSong(index);
+        playSong();
+      });
+      playlistEl.appendChild(li);
+    });
+
+    const enabled = songs.length > 0;
+    playBtn.disabled = !enabled;
+    prevBtn.disabled = !enabled;
+    nextBtn.disabled = !enabled;
+    modeBtn.disabled = !enabled;
+  }
+
+  function loadSong(index) {
+    currentIndex = index;
+    audio.src = songs[index].file;
+    title.textContent = songs[index].name || "Unknown Title";
+    artist.textContent = songs[index].artist || "Local File";
+    albumArt.style.backgroundImage = "url('https://cdn-icons-png.flaticon.com/512/727/727218.png')";
+    updateActivePlaylist();
+  }
+
+  function updateActivePlaylist() {
+    const items = playlistEl.querySelectorAll('li');
+    items.forEach(item => item.classList.remove('active'));
+    if(items[currentIndex]) items[currentIndex].classList.add('active');
+  }
+
+  function playSong() {
+    audio.play();
+    isPlaying = true;
+    playBtn.innerHTML = '&#10074;&#10074;'; // pause icon
+  }
+
+  function pauseSong() {
+    audio.pause();
+    isPlaying = false;
+    playBtn.innerHTML = '&#9654;'; // play icon
+  }
+
+  playBtn.addEventListener('click', () => {
+    if (isPlaying) pauseSong();
+    else playSong();
+  });
+
+  prevBtn.addEventListener('click', () => {
+    if (!songs.length) return;
+    if (mode === 1) { // shuffle
+      shuffleSong();
+    } else {
+      currentIndex = (currentIndex - 1 + songs.length) % songs.length;
+      loadSong(currentIndex);
+      playSong();
+    }
+  });
+
+  nextBtn.addEventListener('click', () => {
+    if (!songs.length) return;
+    if (mode === 1) { // shuffle
+      shuffleSong();
+    } else {
+      currentIndex = (currentIndex + 1) % songs.length;
+      loadSong(currentIndex);
+      playSong();
+    }
+  });
+
+  modeBtn.addEventListener('click', () => {
+    mode = (mode + 1) % 3; // cycle 0->1->2->0...
+    updateModeButton();
+  });
+
+  function shuffleSong() {
+    if (!songs.length) return;
+    let nextIndex;
+    do {
+      nextIndex = Math.floor(Math.random() * songs.length);
+    } while (nextIndex === currentIndex && songs.length > 1);
+    currentIndex = nextIndex;
+    loadSong(currentIndex);
+    playSong();
+  }
+
+  audio.addEventListener('timeupdate', () => {
+    if (audio.duration) {
+      const progressPercent = (audio.currentTime / audio.duration) * 100;
+      progress.style.width = `${progressPercent}%`;
+      currentTimeEl.textContent = formatTime(audio.currentTime);
+      durationEl.textContent = formatTime(audio.duration);
+    }
+  });
+
+  progressContainer.addEventListener('click', (e) => {
+    if (!audio.duration) return;
+    const width = progressContainer.clientWidth;
+    const clickX = e.offsetX;
+    audio.currentTime = (clickX / width) * audio.duration;
+  });
+
+  function formatTime(seconds) {
+    const minutes = Math.floor(seconds / 60) || 0;
+    const secs = Math.floor(seconds % 60) || 0;
+    return `${minutes < 10 ? '0'+minutes : minutes}:${secs < 10 ? '0'+secs : secs}`;
+  }
+
+  audio.addEventListener('ended', () => {
+    if (mode === 2) {
+      // Single song loop
+      playSong();
+    } else if (mode === 1) {
+      // Shuffle mode
+      shuffleSong();
+    } else {
+      // Loop all
+      nextBtn.click();
+    }
+  });
+
+  fileInput.addEventListener('change', (event) => {
+    const files = Array.from(event.target.files);
+    if (!files.length) return;
+    files.forEach(file => {
+      if(file.type.startsWith('audio/')) {
+        const fileURL = URL.createObjectURL(file);
+        songs.push({
+          name: file.name,
+          file: fileURL,
+          artist: "Local File"
+        });
+      }
+    });
+    loadPlaylist();
+    if (!isPlaying && songs.length > 0) {
+      loadSong(songs.length - files.length);
+      playSong();
+    }
+  });
+
+  // Initialize
+  updateModeButton();
+  loadPlaylist();
+  title.textContent = "No songs loaded";
+  artist.textContent = "Please load your music files or folder";
+
+  // === Keyboard shortcuts ===
+  document.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
+      // Avoid shortcuts when typing
+      return;
+    }
+    
+    switch(e.code) {
+      case 'Space':
+        e.preventDefault(); // prevent page scroll
+        if (isPlaying) {
+          pauseSong();
+        } else {
+          playSong();
+        }
+        break;
+        
+      case 'ArrowLeft':
+        e.preventDefault();
+        prevBtn.click();
+        break;
+        
+      case 'ArrowRight':
+        e.preventDefault();
+        nextBtn.click();
+        break;
+        
+      case 'KeyM':
+        e.preventDefault();
+        modeBtn.click();
+        break;
+    }
+  });
+</script>
+</body>
+</html>
